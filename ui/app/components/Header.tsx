@@ -11,20 +11,22 @@ import {
   AnalyticsIcon,
   AirportFilledIcon,
   AirplaneIcon,
+  LocationMarkerIcon,
 } from "@dynatrace/strato-icons";
 import { useApp } from "../state";
 import { C, myt } from "./ui";
 
 export const NAV = [
   { to: "/", label: "Control Tower", icon: <HomeIcon /> },
-  { to: "/journey", label: "Passenger Journey", icon: <GroupIcon /> },
-  { to: "/baggage", label: "Baggage OT", icon: <BagIcon /> },
-  { to: "/aiops", label: "Systems & AIOps", icon: <AiIcon /> },
+  { to: "/journey", label: "Journey", icon: <GroupIcon /> },
+  { to: "/baggage", label: "Bag Drop & BHS", icon: <BagIcon /> },
+  { to: "/gates", label: "Gates", icon: <LocationMarkerIcon /> },
+  { to: "/aiops", label: "AIOps", icon: <AiIcon /> },
   { to: "/network", label: "Network", icon: <NetworkIcon /> },
-  { to: "/security", label: "Security · NCII", icon: <SecurityIcon /> },
-  { to: "/predict", label: "Predictive 2h", icon: <AnalyticsIcon /> },
-  { to: "/map", label: "3D Airport", icon: <AirportFilledIcon /> },
-  { to: "/flights", label: "Flights & Impact", icon: <AirplaneIcon /> },
+  { to: "/security", label: "Security", icon: <SecurityIcon /> },
+  { to: "/predict", label: "Predict 2h", icon: <AnalyticsIcon /> },
+  { to: "/map", label: "3D Map", icon: <AirportFilledIcon /> },
+  { to: "/flights", label: "Flights", icon: <AirplaneIcon /> },
 ];
 
 export const Header = () => {

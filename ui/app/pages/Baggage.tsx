@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useApp } from "../state";
-import { BHS_LINKS, bhs, bhsAlarms, intensity, sample, type BhsNode } from "../sim";
+import { BHS_LINKS, bhs, bhsAlarms, intensity, ppsServices, sample, type BhsNode } from "../sim";
 import { C, HEALTH, AreaChart, Badge, Dot, Gauge, Grid, HealthBadge, Kpi, Legend, Meter, Page, Panel, SimTag, fmt, myt, useWidth } from "../components/ui";
 import { AskAi } from "../components/widgets";
+import { PpsChain, PpsTable } from "../components/PassengerProcessing";
 
 const KIND_LABEL: Record<BhsNode["kind"], string> = {
   induction: "Induction",
@@ -106,6 +107,10 @@ export const Baggage = () => {
   const node = b.nodes.find((n) => n.id === sel) ?? b.nodes[0];
   const alarms = bhsAlarms(now, scenarios);
   const jam = intensity(scenarios, "bhs-sorter-jam", now);
+  const pps = ppsServices(now, scenarios);
+  const sbd = pps.find((s) => s.id === "sita-sbd");
+  const bsm = pps.find((s) => s.id === "sita-bsm");
+  const dcsSvc = pps.find((s) => s.id === "am-cm");
   const idx = b.nodes.findIndex((n) => n.id === node.id);
   const tempSeries = [
     { name: `${node.name} temp °C`, color: C.orange, points: sample((t) => bhs(t, scenarios).nodes[idx].tempC, now, 60, 2) },
@@ -127,9 +132,9 @@ export const Baggage = () => {
 
   return (
     <Page
-      kicker="OT use case · baggage handling system"
-      title="Baggage Handling System Resiliency"
-      subtitle="PLC, SCADA and sensor telemetry (PROFINET, OPC UA, Modbus/TCP) ingested through Dynatrace extensions and OpenPipeline, correlated with the IT systems around it (BRS, DCS) so Davis can find root cause across the IT/OT boundary."
+      kicker="Passenger processing services · OT baggage handling"
+      title="Bag Drop & Baggage Handling Resiliency"
+      subtitle="PLC, SCADA and sensor telemetry (PROFINET, OPC UA, Modbus/TCP) ingested through Dynatrace extensions and OpenPipeline, correlated with the passenger processing services that feed it (Amadeus check-in, SITA Bag Drop, SITA BagMessage and BagManager) so Davis can find root cause across the IT/OT boundary."
       actions={
         <>
           <SimTag />
@@ -138,6 +143,27 @@ export const Baggage = () => {
         </>
       }
     >
+      <Panel
+        title="Passenger processing services → BHS"
+        subtitle="Every bag starts as an Amadeus check-in, is tagged and injected at a SITA Bag Drop, announced by a SITA BSM, sorted by the BHS and reconciled in SITA BagManager"
+        glow
+        right={
+          <>
+            <Badge color="#60a5fa">Amadeus check-in</Badge>
+            <Badge color="#f472b6">SITA bag drop & baggage</Badge>
+          </>
+        }
+      >
+        <PpsChain />
+        <Grid min={170} gap={10} style={{ margin: "4px 0 14px" }}>
+          <Kpi label="Amadeus DCS check-in" value={fmt(dcsSvc?.rtMs ?? 0)} unit="ms" health={dcsSvc?.health} color="#60a5fa" sub={`${fmt(dcsSvc?.txPerMin ?? 0)} tx/min`} />
+          <Kpi label="SITA Bag Drop tag & inject" value={fmt(sbd?.rtMs ?? 0)} unit="ms" health={sbd?.health} color="#f472b6" sub={`${fmt(sbd?.txPerMin ?? 0)} bags/min · ${fmt(sbd?.errPct ?? 0, 1)} % rejects`} />
+          <Kpi label="SITA BSM delivery" value={fmt(bsm?.rtMs ?? 0)} unit="ms" health={bsm?.health} color="#f472b6" sub="DCS → BHS / BagManager" />
+          <Kpi label="Bag drop availability" value={fmt(sbd?.availability ?? 0, 2)} unit="%" health={sbd?.health} color={C.green} sub="48 SITA units, MTB L5" />
+        </Grid>
+        <PpsTable />
+      </Panel>
+
       <Grid min={160} gap={12}>
         <Kpi label="Bags / hour" value={fmt(b.bagsPerHour)} color={C.cyan} spark={thr[0].points.map((p) => p.v)} health={jam > 0 ? "crit" : "ok"} />
         <Kpi label="Sorter availability" value={fmt(b.sorterAvail, 2)} unit="%" color={C.green} health={b.sorterAvail < 99 ? "crit" : b.sorterAvail < 99.8 ? "warn" : "ok"} />

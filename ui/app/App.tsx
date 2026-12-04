@@ -12,6 +12,7 @@ import { Network } from "./pages/Network";
 import { Security } from "./pages/Security";
 import { Predictive } from "./pages/Predictive";
 import { Flights } from "./pages/Flights";
+import { Gates } from "./pages/Gates";
 
 // three.js is only loaded when the 3D map is opened
 const AirportMap = lazy(() => import("./pages/AirportMap").then((m) => ({ default: m.AirportMap })));
@@ -63,6 +64,7 @@ export const App = () => (
               </Suspense>
             }
           />
+          <Route path="/gates" element={<Gates />} />
           <Route path="/flights" element={<Flights />} />
         </Routes>
       </PageLayout.Content>

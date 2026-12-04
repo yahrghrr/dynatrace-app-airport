@@ -3,6 +3,7 @@ import { useApp } from "../state";
 import { AIRLINES, CHECKIN_ROWS, journey, passengerTrace, rowHeat, sample, traffic, type Stage } from "../sim";
 import { C, HEALTH, AreaChart, Badge, Dot, Grid, HealthBadge, Kpi, Legend, Meter, Page, Panel, SimTag, fmt, heatColor, myt, useWidth } from "../components/ui";
 import { AskAi } from "../components/widgets";
+import { PpsChain, PpsTable } from "../components/PassengerProcessing";
 import { DtLink, dt } from "../links";
 
 const STAGE_COLORS = [C.cyan, C.blue, C.violet, C.magenta, C.orange, C.green];
@@ -230,8 +231,17 @@ export const Journey = () => {
         </Panel>
       </Grid>
 
+      <Panel
+        title="Passenger processing services"
+        subtitle="Amadeus (check-in: Altéa DCS, kiosk, web/mobile) and SITA (bag drop, BagMessage, BagManager, WorldTracer), plus common-use and boarding"
+        glow
+      >
+        <PpsChain />
+        <PpsTable />
+      </Panel>
+
       <Grid cols="minmax(0,1.4fr) minmax(0,1fr)" gap={16}>
-        <Panel title="Systems behind each touchpoint" subtitle="IT services that make or break the journey">
+        <Panel title="Touchpoint health" subtitle="journey stage and the systems behind it">
           <table className="klia-table">
             <thead>
               <tr>

@@ -8,10 +8,11 @@ App ID: `my.klia.control.tower` · `https://<env>.apps.dynatrace.com/ui/apps/my.
 
 | View | What it shows | Dynatrace capability |
 | --- | --- | --- |
-| **Control Tower** | Radar hero, airport status, headline KPIs, live event ticker, six domain tiles, real Davis problems, incident-scenario switches, top 2-hour forecast risks | One pane of glass, Grail, Davis AI |
-| **Passenger Journey** (IT) | Animated kerb-to-gate flow (check-in → bag drop → security → immigration → Aerotrain → boarding), wait vs SLA, throughput, check-in row A–M heatmap, PurePath-style passenger trace, systems behind each touchpoint | Distributed tracing, service performance, business observability |
-| **Baggage OT** | BHS digital twin (collectors, EDS, tilt-tray sorters, EBS, make-up, transfer, reclaim) with bag flow, ISO 10816 vibration zones, drive temperature, resilience score, redundancy & failover matrix (MTBF/MTTR), SCADA alarm journal | OT telemetry (PROFINET, OPC UA, Modbus/TCP) via extensions & OpenPipeline, IT/OT correlation |
-| **Systems & AIOps** | Honeycomb of 16 airport systems, Davis root-cause chains, events → problems noise reduction, **real** problems, services and hosts from the tenant with deep links | Davis AI, Problems / Services / Infrastructure apps |
+| **Control Tower** | Radar hero, airport status, headline KPIs, live event ticker, seven domain tiles, real Davis problems, incident-scenario switches, top 2-hour forecast risks | One pane of glass, Grail, Davis AI |
+| **Passenger Journey** (IT) | Animated kerb-to-gate flow (check-in → bag drop → security → immigration → Aerotrain → boarding), wait vs SLA, throughput, check-in row A–M heatmap, PurePath-style passenger trace (Amadeus Altéa DCS, SITA Bag Drop and BagMessage spans), passenger processing services chain and table, touchpoint health | Distributed tracing, service performance, business observability |
+| **Bag Drop & BHS** (IT → OT) | **Passenger processing services**: Amadeus Altéa DCS (customer and flight management), Amadeus kiosk and web/mobile check-in, CUPPS, SITA Bag Drop, SITA BagMessage (BSM), SITA BagManager (BRS), SITA WorldTracer and boarding gate readers, with vendor, throughput, response time, errors and availability, shown as a check-in → bag drop → BSM → BHS → BagManager chain. Then the BHS digital twin (collectors, EDS, tilt-tray sorters, EBS, make-up, transfer, reclaim) with bag flow, ISO 10816 vibration zones, drive temperature, resilience score, redundancy & failover matrix (MTBF/MTTR), SCADA alarm journal | OT telemetry (PROFINET, OPC UA, Modbus/TCP) via extensions & OpenPipeline, IT/OT correlation |
+| **Gates & Aircraft** | **Gate Allocation System (GAS)** health and the aircraft journey (approach → landing → taxi → on-block → turnaround → off-block → take-off) with per-phase health, stand allocation Gantt (−1 h to +3 h) with conflicts, engine response time, AODB → GAS feed lag, holding aircraft, re-allocations, plan stability, VDGS, and services (GAS engine, AODB feed, A-CDM, VDGS, GIDS/FIDS publish, PBB / 400 Hz PLCs) | Service performance, Kafka consumer lag, IT/OT correlation |
+| **Systems & AIOps** | Honeycomb of the airport systems (incl. Amadeus DCS, SITA Bag Drop, SITA BagManager, GAS), Davis root-cause chains, events → problems noise reduction, **real** problems, services and hosts from the tenant with deep links | Davis AI, Problems / Services / Infrastructure apps |
 | **Network** | Live topology (ISP, SITA WAN, NGFW, dual core DC, MTB / Pier / Satellite distribution, OT DMZ, ATC tower), link utilisation & loss, Wi-Fi by zone, NetFlow top apps, **real** host NIC throughput | Network monitoring, NetFlow, SNMP, OneAgent NIC metrics |
 | **Security · NCII** | Vulnerabilities by Davis risk (live `security.events`, falls back to labelled sample findings), Runtime Application Protection attacks, posture score, Cyber Security Act 2024 (Act 854) readiness | Dynatrace AppSec (RVA + RAP) |
 | **Predictive 2h** | Risk timeline for the next 120 min, **real Davis forecast** (`dt.statistics.GenericForecastAnalyzer`) on the tenant's busiest hosts, twin forecasts with 90 % bands, failure probability, drivers and prescriptive Workflow actions | Davis forecasting, Workflows |
@@ -30,7 +31,9 @@ Header extras: **Wall mode** (auto-cycles all views every 25 s for the operation
 Toggle on the Control Tower page (persisted in the browser). Each ramps up over ~6 minutes and ripples through every view, the 3D map and the flights board:
 
 * `bhs-sorter-jam`: sorter S2 motor M14 bearing wear → VFD trip, EBS fills, transfer bags at risk
-* `dcs-latency`: CUPPS gateway pool exhaustion → DCS latency, check-in queues on rows C–H
+* `dcs-latency`: Amadeus Altéa DCS check-in latency (CUPPS gateway pool exhaustion) → check-in queues on rows C–H
+* `sita-bagdrop`: SITA Bag Drop gateway errors → tag/inject rejects, BSM backlog, bag drop queues, BagManager reconciliation gaps
+* `gas-feed`: AODB → Gate Allocation System feed lag → stand conflicts, aircraft holding at piers C/H, gate changes
 * `autogate-outage`: TLS chain error on the biometric verify API → autogates fall back to manual
 * `network-core`: degrading SFP on the core ↔ Satellite link → packet loss, FIDS, gate readers, Wi-Fi
 * `cyber-attack`: JNDI/SQLi against the e-Gate portal → RAP blocks, NCII notification clock
@@ -56,5 +59,6 @@ ui/app/links.tsx               intents into Problems, Services, Infra & Ops, Vul
 ui/app/state.tsx               clock, scenarios, wall mode
 ui/app/components/ui.tsx       neon design kit: panels, KPIs, SVG charts, gauges
 ui/app/components/widgets.tsx  scenario switches, problem list, Ask Dynatrace Intelligence
-ui/app/pages/*                 Overview, Journey, Baggage, AiOps, Network, Security, Predictive, AirportMap (three.js), Flights
+ui/app/components/PassengerProcessing.tsx  Amadeus / SITA passenger processing chain and table
+ui/app/pages/*                 Overview, Journey, Baggage, Gates, AiOps, Network, Security, Predictive, AirportMap (three.js), Flights
 ```

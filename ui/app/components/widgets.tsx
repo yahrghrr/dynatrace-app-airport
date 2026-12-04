@@ -4,7 +4,7 @@ import { AiLoadingIndicator, AiResponse } from "@dynatrace/strato-components/con
 import { Sheet } from "@dynatrace/strato-components/overlays";
 import { AiIcon, ExternalLinkIcon, RefreshIcon } from "@dynatrace/strato-icons";
 import { copilotClient } from "@dynatrace-sdk/client-davis-copilot";
-import { SCENARIOS, headline, systems, journey, bhs, forecasts, impact } from "../sim";
+import { SCENARIOS, headline, systems, journey, bhs, forecasts, impact, gates, ppsServices } from "../sim";
 import { useApp } from "../state";
 import { useTenantProblems, type TenantProblem } from "../data";
 import { dt, DtLink } from "../links";
@@ -145,6 +145,8 @@ export const AskAi = ({ label = "Ask Dynatrace Intelligence" }: { label?: string
     const sys = systems(now, scenarios).filter((s) => s.health !== "ok");
     const fc = forecasts(now, scenarios).filter((f) => f.breachAtMin !== null);
     const imp = impact(now, scenarios);
+    const gt = gates(now, scenarios);
+    const pps = ppsServices(now, scenarios).filter((s) => s.health !== "ok");
     return [
       `Active incident scenarios: ${Object.keys(scenarios).join(", ") || "none"}`,
       `Headline: ${fmt(h.dayPax)} passengers today, end-to-end processing ${fmt(h.e2eMin, 1)} min, BHS ${fmt(h.bagsPerHour)} bags/h, sorter availability ${fmt(h.sorterAvail, 2)} %, OTP ${fmt(h.otp)} %, cost at risk MYR ${fmt(h.costMyr)}`,
@@ -152,6 +154,8 @@ export const AskAi = ({ label = "Ask Dynatrace Intelligence" }: { label?: string
       `Baggage: resilience score ${b.resilience}, EBS fill ${fmt(b.ebsFill)} %, jams/1k ${fmt(b.jamsPer1k, 1)}, missort ${fmt(b.missortPct, 2)} %, mis-connect risk ${b.misconnectRisk} bags. Unhealthy nodes: ${b.nodes.filter((n) => n.health !== "ok").map((n) => `${n.name} (${fmt(n.tempC)} °C, ${fmt(n.vibration, 1)} mm/s)`).join("; ") || "none"}`,
       "Degraded airport systems:\n" + (sys.map((s) => `- ${s.name}: avail ${fmt(s.availability, 2)} %, rt ${fmt(s.rtMs)} ms, err ${fmt(s.errPct, 2)} %`).join("\n") || "- none"),
       "2-hour forecast breaches:\n" + (fc.map((f) => `- ${f.name} ${f.metric} breaches ${f.threshold}${f.unit} in ${f.breachAtMin} min (p=${fmt(100 * f.probability)} %)`).join("\n") || "- none"),
+      "Passenger processing services (Amadeus check-in, SITA bag drop/BagManager) degraded:\n" + (pps.map((s) => `- ${s.name} (${s.vendor}): ${fmt(s.rtMs)} ms, ${fmt(s.errPct, 2)} % errors, ${fmt(s.txPerMin)} tx/min`).join("\n") || "- none"),
+      `Gate Allocation System: AODB feed lag ${fmt(gt.feedLagS, 1)} s, ${gt.conflicts} stand conflicts, ${gt.holding} aircraft holding for a stand, ${gt.reallocs} re-allocations/h, stand occupancy ${fmt(gt.occupancy)} %`,
       `Flights: ${imp.atRisk} of ${imp.flights} upcoming departures at risk, ${fmt(imp.paxAffected)} passengers affected.`,
       `Real Davis problems in this Dynatrace tenant: ${active.length} open, ${problems.length} in 7 days. Open: ${active.map((p) => `${p.displayId} ${p.name}`).join("; ") || "none"}`,
     ].join("\n\n");

@@ -9,7 +9,7 @@
 
 export type Health = "ok" | "warn" | "crit";
 
-export type ScenarioId = "bhs-sorter-jam" | "dcs-latency" | "autogate-outage" | "network-core" | "cyber-attack";
+export type ScenarioId = "bhs-sorter-jam" | "dcs-latency" | "sita-bagdrop" | "autogate-outage" | "gas-feed" | "network-core" | "cyber-attack";
 
 export const SCENARIOS: { id: ScenarioId; label: string; domain: string; desc: string }[] = [
   {
@@ -20,15 +20,27 @@ export const SCENARIOS: { id: ScenarioId; label: string; domain: string; desc: s
   },
   {
     id: "dcs-latency",
-    label: "DCS / CUPPS latency",
+    label: "Amadeus DCS check-in latency",
     domain: "IT",
-    desc: "Departure Control System host latency spikes. Counter and kiosk check-in slows and queues at rows C–H grow.",
+    desc: "Amadeus Altéa DCS PNR / check-in calls slow down. Counter, kiosk and web check-in slow and queues at rows C–H grow.",
+  },
+  {
+    id: "sita-bagdrop",
+    label: "SITA bag drop gateway errors",
+    domain: "IT",
+    desc: "SITA self bag drop units lose their bag-tag / BSM gateway. Bags are rejected at drop, passengers diverted to counters, BagManager gets late BSMs.",
   },
   {
     id: "autogate-outage",
     label: "Immigration autogate auth errors",
     domain: "IT",
     desc: "Biometric verification service returns 5xx. Autogates fall back to manual counters and the departure immigration queue grows.",
+  },
+  {
+    id: "gas-feed",
+    label: "Gate Allocation feed lag",
+    domain: "IT",
+    desc: "AODB → Gate Allocation System message feed lags. Stand plan goes stale, conflicts appear, arriving aircraft hold on the taxiway for a stand.",
   },
   {
     id: "network-core",
@@ -128,9 +140,11 @@ export const journey = (now: number, sc: ActiveScenarios): Stage[] => {
   const t = minutes(now);
   const tr = traffic(now);
   const dcs = intensity(sc, "dcs-latency", now);
+  const sbd = intensity(sc, "sita-bagdrop", now);
   const jam = intensity(sc, "bhs-sorter-jam", now);
   const gate = intensity(sc, "autogate-outage", now);
   const net = intensity(sc, "network-core", now);
+  const gas = intensity(sc, "gas-feed", now);
   const mk = (
     id: string,
     name: string,
@@ -149,12 +163,12 @@ export const journey = (now: number, sc: ActiveScenarios): Stage[] => {
     return { id, name, where, systems, queue, waitMin, slaMin: base.sla, perHour, successPct, latencyMs, health };
   };
   return [
-    mk("checkin", "Check-in", "MTB L5 · Rows A–M", ["DCS (Altéa)", "CUPPS counters", "Self-service kiosks"],
+    mk("checkin", "Check-in", "MTB L5 · Rows A–M", ["Amadeus Altéa DCS", "Amadeus kiosk & web check-in", "CUPPS counters"],
       { q: 420, wait: 9, sla: 15, ph: 3600, lat: 320, ok: 99.6 },
-      { q: 650 * dcs, wait: 16 * dcs, lat: 2600 * dcs, ok: 3.5 * dcs }),
-    mk("bagdrop", "Bag drop", "MTB L5 · Self bag drop", ["Self bag drop (SBD)", "BRS", "BHS induction"],
+      { q: 650 * dcs + 160 * sbd, wait: 16 * dcs + 4 * sbd, lat: 2600 * dcs, ok: 3.5 * dcs }),
+    mk("bagdrop", "Bag drop", "MTB L5 · Self bag drop", ["SITA Bag Drop units", "SITA BagManager (BRS)", "BSM messaging", "BHS induction"],
       { q: 210, wait: 6, sla: 10, ph: 2800, lat: 260, ok: 99.5 },
-      { q: 380 * jam + 120 * dcs, wait: 12 * jam + 4 * dcs, lat: 900 * jam, ok: 4 * jam, ph: 0.45 * jam }),
+      { q: 380 * jam + 120 * dcs + 420 * sbd, wait: 12 * jam + 4 * dcs + 14 * sbd, lat: 900 * jam + 2400 * sbd, ok: 4 * jam + 9 * sbd, ph: 0.45 * jam + 0.55 * sbd }),
     mk("security", "Security screening", "MTB L5 · Departure screening", ["CT X-ray lanes", "Body scanners", "Lane mgmt"],
       { q: 180, wait: 7, sla: 12, ph: 3200, lat: 180, ok: 99.8 },
       { q: 60 * net, wait: 2 * net, lat: 300 * net }),
@@ -164,9 +178,9 @@ export const journey = (now: number, sc: ActiveScenarios): Stage[] => {
     mk("aerotrain", "Aerotrain", "MTB ↔ Satellite", ["Aerotrain SCADA", "Platform screen doors", "PIDS"],
       { q: 140, wait: 3, sla: 6, ph: 4200, lat: 90, ok: 99.9 },
       { wait: 1.5 * net, lat: 160 * net }),
-    mk("boarding", "Boarding", "Contact Pier A/B/G/H · Satellite C", ["Boarding gate readers", "FIDS / GIDS", "Gate Wi-Fi"],
+    mk("boarding", "Boarding", "Contact Pier A/B/G/H · Satellite C", ["Boarding gate readers", "Gate Allocation System", "FIDS / GIDS", "Gate Wi-Fi"],
       { q: 95, wait: 4, sla: 8, ph: 2600, lat: 220, ok: 99.7 },
-      { q: 70 * net, wait: 5 * net, lat: 1200 * net, ok: 5 * net }),
+      { q: 70 * net + 60 * gas, wait: 5 * net + 4 * gas, lat: 1200 * net + 300 * gas, ok: 5 * net + 1.5 * gas }),
   ];
 };
 
@@ -198,15 +212,20 @@ export const AIRLINES = [
 /** sample distributed trace of one passenger checking in (waterfall) */
 export const passengerTrace = (now: number, sc: ActiveScenarios) => {
   const dcs = intensity(sc, "dcs-latency", now);
+  const sbd = intensity(sc, "sita-bagdrop", now);
   const gate = intensity(sc, "autogate-outage", now);
+  const d = 1300 * dcs;
+  const b = 2400 * sbd;
   return [
-    { name: "kiosk-ui · POST /checkin", svc: "SSK kiosk", start: 0, dur: 140 + 2600 * dcs, depth: 0 },
-    { name: "cupps-gateway · /pnr/retrieve", svc: "CUPPS gateway", start: 20, dur: 90 + 1300 * dcs, depth: 1 },
-    { name: "DCS · PNR lookup (EDIFACT)", svc: "DCS Altéa", start: 35, dur: 60 + 1200 * dcs, depth: 2, hot: dcs > 0.3 },
-    { name: "apis-service · APIS submit", svc: "APIS", start: 110 + 1300 * dcs, dur: 45, depth: 1 },
-    { name: "bagtag-service · print tag", svc: "BRS", start: 160 + 1300 * dcs, dur: 38, depth: 1 },
-    { name: "boarding-pass · issue", svc: "BP service", start: 200 + 1300 * dcs, dur: 30, depth: 1 },
-    { name: "myimms · pre-clear biometric", svc: "MyIMMs verify", start: 235 + 1300 * dcs, dur: 70 + 3500 * gate, depth: 1, hot: gate > 0.3 },
+    { name: "kiosk-ui · POST /checkin", svc: "Amadeus kiosk", start: 0, dur: 140 + d, depth: 0 },
+    { name: "cupps-gateway · /pnr/retrieve", svc: "CUPPS gateway", start: 20, dur: 90 + d, depth: 1 },
+    { name: "Amadeus Altéa DCS · PNR lookup (EDIFACT)", svc: "Amadeus Altéa DCS", start: 35, dur: 60 + 1200 * dcs, depth: 2, hot: dcs > 0.3 },
+    { name: "Amadeus Altéa DCS · check-in / seat", svc: "Amadeus Altéa DCS", start: 110 + d, dur: 55, depth: 1 },
+    { name: "apis-service · APIS submit", svc: "APIS", start: 170 + d, dur: 45, depth: 1 },
+    { name: "boarding-pass · issue", svc: "BP service", start: 220 + d, dur: 30, depth: 1 },
+    { name: "SITA Bag Drop · tag & weigh", svc: "SITA Bag Drop", start: 260 + d, dur: 80 + b, depth: 0, hot: sbd > 0.3 },
+    { name: "SITA BagMessage · BSM to BHS / BagManager", svc: "SITA BagManager", start: 300 + d, dur: 40 + 0.6 * b, depth: 1, hot: sbd > 0.3 },
+    { name: "myimms · pre-clear biometric", svc: "MyIMMs verify", start: 360 + d + b, dur: 70 + 3500 * gate, depth: 0, hot: gate > 0.3 },
   ];
 };
 
@@ -338,6 +357,8 @@ export const systems = (now: number, sc: ActiveScenarios): AirportSystem[] => {
   const gate = intensity(sc, "autogate-outage", now);
   const net = intensity(sc, "network-core", now);
   const cyb = intensity(sc, "cyber-attack", now);
+  const sbd = intensity(sc, "sita-bagdrop", now);
+  const gas = intensity(sc, "gas-feed", now);
   const s = (
     id: string,
     name: string,
@@ -354,15 +375,16 @@ export const systems = (now: number, sc: ActiveScenarios): AirportSystem[] => {
     return { id, name, domain, tier, availability, rtMs, errPct, health };
   };
   return [
-    s("dcs", "Departure Control System", "Passenger", 1, 280, { rt: 2400 * dcs, err: 2.5 * dcs, av: 0.4 * dcs }),
+    s("dcs", "Amadeus Altéa DCS (check-in)", "Passenger", 1, 280, { rt: 2400 * dcs, err: 2.5 * dcs, av: 0.4 * dcs }),
     s("cupps", "CUPPS / Common-use platform", "Passenger", 1, 190, { rt: 900 * dcs, err: 1.2 * dcs }),
+    s("sbd", "SITA Bag Drop", "Baggage", 1, 210, { rt: 2200 * sbd, err: 8 * sbd, av: 1.8 * sbd }),
     s("myimms", "MyIMMs biometric autogates", "Security", 1, 380, { rt: 3600 * gate, err: 9 * gate, av: 2.2 * gate }),
-    s("aodb", "AODB (airport operational DB)", "Airside", 1, 120),
+    s("aodb", "AODB (airport operational DB)", "Airside", 1, 120, { rt: 200 * gas }),
     s("acdm", "A-CDM platform", "Airside", 1, 210, { rt: 180 * net }),
     s("fids", "FIDS / GIDS displays", "Passenger", 2, 95, { rt: 500 * net, err: 3 * net, av: 1.6 * net }),
-    s("brs", "Baggage reconciliation (BRS)", "Baggage", 1, 160, { rt: 400 * jam, err: 0.8 * jam }),
+    s("brs", "SITA BagManager (BRS)", "Baggage", 1, 160, { rt: 400 * jam + 600 * sbd, err: 0.8 * jam + 2.2 * sbd }),
     s("bhs-scada", "BHS SCADA / HMI", "Baggage", 1, 70, { rt: 120 * jam, err: 1.4 * jam, av: 0.6 * jam }),
-    s("rms", "Resource mgmt (gates/stands)", "Airside", 2, 150),
+    s("gas", "Gate Allocation System (GAS)", "Airside", 1, 150, { rt: 900 * gas, err: 3.5 * gas, av: 0.9 * gas }),
     s("aerotrain", "Aerotrain SCADA", "Infrastructure", 1, 60, { rt: 90 * net }),
     s("wifi", "Passenger Wi-Fi", "Infrastructure", 3, 45, { rt: 260 * net, err: 4 * net, av: 1.1 * net }),
     s("portal", "e-Gate pre-registration portal", "Security", 2, 240, { rt: 380 * cyb, err: 1.8 * cyb }),
@@ -508,6 +530,11 @@ export const forecasts = (now: number, sc: ActiveScenarios): Forecast[] => {
       0.12 + 0.3 * net,
       ["CCTV 4K upgrade rollout", "Wi-Fi client growth at C-gates"],
       "Enable QoS policy for CCTV and shift backup to DR path"),
+    mk("gas-lag", "Gate Allocation feed", "AODB → GAS consumer lag", "s", 60,
+      (ms) => 4 + 3 * traffic(ms) + 1.5 * noise("gaslag", minutes(ms)) + 180 * intensity(sc, "gas-feed", ms),
+      0.15 + 3 * intensity(sc, "gas-feed", now),
+      ["Arrival bank 20:00 (+38 movements/h)", "Kafka partition skew on gas-ingest-3"],
+      "Restart gas-ingest consumer group and freeze non-critical gate changes (Workflow: gas-freeze)"),
     mk("aodb-cpu", "AODB database host", "CPU", "%", 90,
       (ms) => 42 + 15 * traffic(ms) + 3 * noise("aodbcpu", minutes(ms)),
       0.05,
@@ -538,17 +565,20 @@ export const hotspots = (now: number, sc: ActiveScenarios): Hotspot[] => {
   const satLink = nw.links.find((l) => l.to === "sat");
   const cyb = intensity(sc, "cyber-attack", now);
   const s2 = b.nodes.find((n) => n.id === "s2");
+  const gasModel = gates(now, sc);
   const f = (v: number, d = 0) => v.toFixed(d);
   return [
     {
       id: "checkin", name: "Check-in Rows A–M", area: "MTB Level 5", domain: "IT", pos: [-14, 12, 62], health: st.checkin.health,
       metric: `${f(st.checkin.waitMin)} min wait · ${f(st.checkin.latencyMs)} ms DCS`,
-      problem: { title: "Response time degradation on DCS check-in API", rootCause: "Connection pool exhaustion on cupps-gateway (pod cupps-gw-7) after EDIFACT retry storm", impact: `${Math.round(st.checkin.queue)} passengers queued at rows C–H; 23 flights in check-in window`, entities: ["cupps-gateway", "DCS Altéa PNR lookup", "SSK kiosks rows C–H"], events: ["Response time > 2 s baseline", "Failure rate +3.1 %", "Thread pool saturated"] },
+      problem: { title: "Response time degradation on Amadeus Altéa DCS check-in", rootCause: "Connection pool exhaustion on cupps-gateway (pod cupps-gw-7) after EDIFACT retry storm towards Amadeus Altéa DCS", impact: `${Math.round(st.checkin.queue)} passengers queued at rows C–H; 23 flights in check-in window`, entities: ["cupps-gateway", "Amadeus Altéa DCS PNR lookup", "Amadeus kiosks rows C–H"], events: ["Response time > 2 s baseline", "Failure rate +3.1 %", "Thread pool saturated"] },
     },
     {
       id: "bagdrop", name: "Self Bag Drop", area: "MTB Level 5", domain: "IT", pos: [14, 12, 62], health: st.bagdrop.health,
       metric: `${f(st.bagdrop.queue)} in queue · ${f(st.bagdrop.successPct, 1)} % success`,
-      problem: { title: "Bag-drop induction rejects rising", rootCause: "Downstream sorter S2 stopped; induction belts back-pressure into SBD units 4–12", impact: "Bag-drop throughput −45 %, passengers redirected to counters", entities: ["SBD units 4–12", "PLC-SBD-01", "BRS"], events: ["Induction blocked", "SBD reject rate 6 %"] },
+      problem: intensity(sc, "sita-bagdrop", now) > 0
+        ? { title: "Failure rate increase on SITA Bag Drop tag service", rootCause: "SITA bag drop gateway lost its BSM message queue connection (TLS session resets on sita-bsm-gw-2)", impact: "Bag drop units 1–24 rejecting bags; passengers diverted to counters; BagManager receiving late BSMs", entities: ["SITA Bag Drop units 1–24", "sita-bsm-gw-2", "SITA BagManager"], events: ["HTTP 503 on /bagtag", "BSM queue depth > 2k", "Bag drop reject rate 9 %"] }
+        : { title: "Bag-drop induction rejects rising", rootCause: "Downstream sorter S2 stopped; induction belts back-pressure into SITA Bag Drop units 4–12", impact: "Bag-drop throughput −45 %, passengers redirected to counters", entities: ["SITA Bag Drop units 4–12", "PLC-SBD-01", "SITA BagManager"], events: ["Induction blocked", "Bag drop reject rate 6 %"] },
     },
     {
       id: "security", name: "Departure Screening", area: "MTB Level 5", domain: "IT", pos: [0, 12, 50], health: st.security.health,
@@ -591,6 +621,11 @@ export const hotspots = (now: number, sc: ActiveScenarios): Hotspot[] => {
       problem: { title: "Wi-Fi access point availability drop", rootCause: "PoE switch pier-gh-acc-04 rebooted after firmware fault", impact: "12 APs offline at gates H1–H10", entities: ["pier-gh-acc-04", "AP group H"], events: ["AP down", "PoE budget exceeded"] },
     },
     {
+      id: "gas", name: "Gate Allocation · Apron Control", area: "Airside / Contact Pier", domain: "IT", pos: [28, 9, 18], health: sys.gas.health,
+      metric: `${f(gasModel.feedLagS)} s feed lag · ${gasModel.conflicts} stand conflicts`,
+      problem: { title: "Gate Allocation System: stale stand plan", rootCause: "AODB → GAS message consumer lag (Kafka partition rebalance loop on gas-ingest-3)", impact: `${gasModel.conflicts} stand conflicts, ${gasModel.holding} aircraft holding for a stand, GIDS showing outdated gates`, entities: ["gas-ingest", "Gate Allocation engine", "AODB", "VDGS stand C11"], events: ["Consumer lag > 120 s", "Stand conflict detected", "Gate change storm"] },
+    },
+    {
       id: "tower", name: "ATC Tower", area: "Airside", domain: "Infra", pos: [60, 30, 0], health: "ok",
       metric: "Radio / AMHS links nominal",
       problem: { title: "AMHS gateway CPU saturation", rootCause: "Log rotation job running in business hours", impact: "No operational impact; flagged for NCII audit trail", entities: ["amhs-gw-01"], events: ["CPU > 90 % for 10 min"] },
@@ -622,6 +657,8 @@ export const flights = (now: number, sc: ActiveScenarios) => {
   const dcs = intensity(sc, "dcs-latency", now);
   const gate = intensity(sc, "autogate-outage", now);
   const net = intensity(sc, "network-core", now);
+  const sbd = intensity(sc, "sita-bagdrop", now);
+  const gas = intensity(sc, "gas-feed", now);
   const slot = Math.floor(now / (10 * 60000));
   return Array.from({ length: 14 }, (_, i) => {
     const k = slot + i;
@@ -635,10 +672,31 @@ export const flights = (now: number, sc: ActiveScenarios) => {
     const std = (k * 10 + 25) * 60000;
     const pax = Math.round(140 + 320 * hash(`p${k}`));
     const soon = i < 9 ? 1 : 0.45;
-    const itRisk = Math.min(1, 0.6 * dcs * (i < 8 ? 1 : 0.4) + 0.55 * jam * (intl ? 1 : 0.3) * soon + 0.6 * gate * (intl ? 1 : 0) * soon + 0.7 * net * (pier === "C" ? 1 : 0.1));
+    const itRisk = Math.min(
+      1,
+      0.6 * dcs * (i < 8 ? 1 : 0.4) +
+        0.55 * jam * (intl ? 1 : 0.3) * soon +
+        0.5 * sbd * (i < 8 ? 1 : 0.3) +
+        0.6 * gate * (intl ? 1 : 0) * soon +
+        0.55 * gas * (pier === "C" || pier === "H" ? 1 : 0.35) * soon +
+        0.7 * net * (pier === "C" ? 1 : 0.1),
+    );
     const delay = Math.round(itRisk * 35 * (0.5 + hash(`d${k}`)));
     const status = i < 2 ? "Boarding" : i < 4 ? "Gate open" : delay > 15 ? "Delayed" : "On time";
-    const cause = itRisk > 0.3 ? (jam > 0 && intl ? "Baggage (BHS S2)" : gate > 0 && intl ? "Immigration autogates" : net > 0 && pier === "C" ? "Gate readers / network" : "Check-in (DCS)") : "";
+    const cause =
+      itRisk > 0.3
+        ? jam > 0 && intl
+          ? "Baggage (BHS S2)"
+          : sbd > 0 && i < 8
+            ? "Bag drop (SITA)"
+            : gate > 0 && intl
+              ? "Immigration autogates"
+              : gas > 0 && (pier === "C" || pier === "H")
+                ? "Gate allocation (GAS)"
+                : net > 0 && pier === "C"
+                  ? "Gate readers / network"
+                  : "Check-in (Amadeus DCS)"
+        : "";
     return { flight: `${code} ${100 + Math.floor(hash(`n${k}`) * 899)}`, airline: al.name, dest, gate: gateNo, std, pax, delay, status: delay > 15 && i >= 2 ? "Delayed" : status, itRisk, cause };
   });
 };
@@ -669,4 +727,145 @@ export const headline = (now: number, sc: ActiveScenarios) => {
   const imp = impact(now, sc);
   const e2e = st.reduce((a, s) => a + s.waitMin, 0);
   return { dayPax, e2eMin: e2e, bagsPerHour: b.bagsPerHour, sorterAvail: b.sorterAvail, avail, otp: imp.otp, costMyr: imp.costMyr, resilience: b.resilience };
+};
+
+// ---------------------------------------------------------------------------
+// 7. Passenger processing services (Amadeus check-in, SITA bag drop & baggage)
+// ---------------------------------------------------------------------------
+export type PpsService = {
+  id: string;
+  name: string;
+  vendor: "Amadeus" | "SITA" | "Airport";
+  stage: "Check-in" | "Bag drop" | "Baggage" | "Boarding";
+  role: string;
+  touchpoints: string;
+  txPerMin: number;
+  rtMs: number;
+  errPct: number;
+  availability: number;
+  health: Health;
+};
+
+export const VENDOR_COLOR: Record<PpsService["vendor"], string> = { Amadeus: "#60a5fa", SITA: "#f472b6", Airport: "#a78bfa" };
+
+export const ppsServices = (now: number, sc: ActiveScenarios): PpsService[] => {
+  const t = minutes(now);
+  const tr = traffic(now);
+  const dcs = intensity(sc, "dcs-latency", now);
+  const sbd = intensity(sc, "sita-bagdrop", now);
+  const jam = intensity(sc, "bhs-sorter-jam", now);
+  const net = intensity(sc, "network-core", now);
+  const svc = (
+    id: string,
+    name: string,
+    vendor: PpsService["vendor"],
+    stage: PpsService["stage"],
+    role: string,
+    touchpoints: string,
+    tpm: number,
+    rt: number,
+    hit: { rt?: number; err?: number; av?: number; tx?: number } = {},
+  ): PpsService => {
+    const n = noise(id, t);
+    const rtMs = rt * (1 + 0.12 * n) + (hit.rt ?? 0);
+    const errPct = Math.max(0, 0.12 + 0.08 * n + (hit.err ?? 0));
+    const availability = Math.min(100, 99.99 - 0.01 * Math.abs(n) - (hit.av ?? 0));
+    const txPerMin = Math.round(tpm * tr * (1 + 0.08 * n) * (1 - (hit.tx ?? 0)));
+    const health = worst(healthOf(errPct, 1, 4), healthOf(rtMs / rt, 2, 4), healthOf(availability, 99.5, 98, false));
+    return { id, name, vendor, stage, role, touchpoints, txPerMin, rtMs, errPct, availability, health };
+  };
+  return [
+    svc("am-cm", "Amadeus Altéa DCS · Customer Mgmt", "Amadeus", "Check-in", "PNR retrieve, check-in, seat, APIS", "Counters A–M, kiosks, web, mobile", 420, 280, { rt: 2400 * dcs, err: 2.5 * dcs, av: 0.4 * dcs }),
+    svc("am-fm", "Amadeus Altéa DCS · Flight Mgmt", "Amadeus", "Check-in", "Flight open/close, load control, standby", "Load control office", 60, 190, { rt: 700 * dcs }),
+    svc("am-kiosk", "Amadeus kiosk check-in", "Amadeus", "Check-in", "Self-service check-in & bag tag print", "120 kiosks, MTB L5", 180, 340, { rt: 1900 * dcs, err: 1.5 * dcs }),
+    svc("am-web", "Amadeus web & mobile check-in API", "Amadeus", "Check-in", "Online check-in, digital boarding pass", "Airline apps & web", 260, 230, { rt: 1300 * dcs, err: 1.2 * dcs }),
+    svc("cupps", "CUPPS common-use platform", "Airport", "Check-in", "Shared workstations & peripherals for airlines", "Counters, gates", 300, 150, { rt: 600 * dcs + 120 * net }),
+    svc("sita-sbd", "SITA Bag Drop", "SITA", "Bag drop", "Self bag drop: tag read, weigh, inject to BHS", "48 bag drop units, MTB L5", 95, 210, { rt: 2200 * sbd + 300 * jam, err: 8 * sbd + 1.5 * jam, av: 1.8 * sbd, tx: 0.55 * sbd + 0.4 * jam }),
+    svc("sita-bsm", "SITA BagMessage (BSM / Type B)", "SITA", "Bag drop", "Baggage source messages DCS → BHS / BRS", "Message broker", 140, 60, { rt: 1800 * sbd, err: 4 * sbd }),
+    svc("sita-bm", "SITA BagManager (BRS)", "SITA", "Baggage", "Bag reconciliation & loading lists", "Make-up, ramp handhelds", 110, 160, { rt: 600 * sbd + 400 * jam, err: 2.2 * sbd + 0.8 * jam }),
+    svc("sita-wt", "SITA WorldTracer", "SITA", "Baggage", "Mishandled bag tracing", "Lost & found, airline offices", 8, 320, { err: 0.3 * jam }),
+    svc("bgr", "Boarding gate readers", "Airport", "Boarding", "Boarding pass scan, reconcile with DCS", "Gates A/B/G/H/C", 160, 180, { rt: 1100 * net + 400 * dcs, err: 4 * net }),
+  ];
+};
+
+// ---------------------------------------------------------------------------
+// 8. Gate Allocation System (GAS) & aircraft journey
+// ---------------------------------------------------------------------------
+export const STANDS = ["A2", "A6", "B4", "B9", "C1", "C5", "C11", "C17", "C23", "C29", "C35", "G3", "G7", "H2", "H8"];
+
+export type StandBlock = { stand: string; flight: string; from: number; to: number; status: "past" | "on-block" | "planned"; conflict: boolean; type: string };
+
+export const gates = (now: number, sc: ActiveScenarios) => {
+  const t = minutes(now);
+  const tr = traffic(now);
+  const g = intensity(sc, "gas-feed", now);
+  const net = intensity(sc, "network-core", now);
+  const n = noise("gas", t);
+  const feedLagS = Math.max(0.5, 2 + 1.5 * Math.abs(n) + 190 * g);
+  const engineMs = 160 * (1 + 0.1 * n) + 900 * g;
+  const conflicts = Math.round(7 * g + (jitter("gascf", t / 30) > 0.85 ? 1 : 0));
+  const reallocs = Math.round(3 + 2 * Math.abs(n) + 16 * g);
+  const occupancy = Math.min(98, 52 + 32 * tr + 3 * n);
+  const holding = Math.round(4 * g * (0.5 + tr));
+  const vdgsOnline = Math.min(100, 99.2 - 0.4 * Math.abs(n) - 9 * net);
+  const gidsSyncS = 1 + Math.abs(n) + 140 * g + 25 * net;
+  const stability = Math.max(20, Math.round(97 - 2 * Math.abs(n) - 55 * g - 10 * net));
+
+  const TYPES = ["A330-300", "A350-900", "B737-800", "B777-300ER", "A380-800", "B787-9", "A321neo"];
+  const blocks: StandBlock[] = [];
+  const w0 = now - 60 * 60000;
+  const w1 = now + 180 * 60000;
+  STANDS.forEach((stand, si) => {
+    const slotLen = 95 * 60000;
+    const k0 = Math.floor(w0 / slotLen) - 1;
+    for (let k = k0; k * slotLen < w1; k++) {
+      const r = hash(`${stand}:${k}`);
+      if (r < 0.18) continue; // idle slot
+      const from = k * slotLen + Math.round(r * 25) * 60000;
+      const to = from + (45 + Math.round(hash(`d${stand}${k}`) * 40)) * 60000;
+      if (to < w0 || from > w1) continue;
+      const code = ["MH", "MH", "MH", "EK", "QR", "SQ", "CX", "JL", "SV"][Math.floor(hash(`c${stand}${k}`) * 9)];
+      blocks.push({
+        stand,
+        flight: `${code} ${100 + Math.floor(hash(`n${stand}${k}`) * 899)}`,
+        from,
+        to,
+        status: to < now ? "past" : from <= now ? "on-block" : "planned",
+        conflict: false,
+        type: TYPES[Math.floor(hash(`t${stand}${k}`) * TYPES.length)],
+      });
+    }
+    // conflicts: the stale plan double-books stands
+    if (si < conflicts) {
+      const from = now + (20 + si * 11) * 60000;
+      blocks.push({ stand, flight: `MH ${700 + si * 13}`, from, to: from + 55 * 60000, status: "planned", conflict: true, type: "A330-300" });
+    }
+  });
+
+  const phases = [
+    { id: "approach", name: "Approach", sys: "A-CDM · ELDT", count: Math.round(5 + 6 * tr), avgMin: 12 + 2 * n, health: "ok" as Health },
+    { id: "landing", name: "Landing", sys: "ATC / A-SMGCS", count: Math.round(1 + 2 * tr), avgMin: 2, health: "ok" as Health },
+    {
+      id: "taxi",
+      name: "Taxi-in",
+      sys: "GAS stand assignment",
+      count: Math.round(2 + 3 * tr + holding),
+      avgMin: 6 + 1.2 * n + 14 * g,
+      health: healthOf(6 + 14 * g, 10, 16),
+    },
+    { id: "onblock", name: "On-block", sys: "VDGS docking · PBB", count: Math.round(3 + 2 * tr), avgMin: 3 + 0.5 * n + 4 * net, health: worst(healthOf(vdgsOnline, 97, 92, false), healthOf(g, 0.5, 2)) },
+    { id: "turn", name: "Turnaround", sys: "A-CDM · TOBT / ground handling", count: Math.round(28 + 14 * tr), avgMin: 58 + 4 * n + 9 * g, health: healthOf(9 * g, 4, 8) },
+    { id: "offblock", name: "Off-block", sys: "A-CDM · TSAT / AOBT", count: Math.round(2 + 3 * tr), avgMin: 4 + n, health: healthOf(g, 0.6, 2) },
+    { id: "takeoff", name: "Take-off", sys: "ATC · ATOT", count: Math.round(1 + 2 * tr), avgMin: 9 + 1.5 * n, health: "ok" as Health },
+  ].map((p) => ({ ...p, avgMin: Math.max(1, p.avgMin) }));
+
+  const services = [
+    { name: "Gate Allocation engine", role: "Stand & gate planning, conflict detection", rtMs: engineMs, health: healthOf(engineMs, 500, 900) },
+    { name: "AODB → GAS feed (Kafka)", role: "Flight schedule & movement updates", rtMs: feedLagS * 1000, health: healthOf(feedLagS, 30, 90) },
+    { name: "A-CDM milestones", role: "TOBT, TSAT, ELDT exchange with ATC", rtMs: 210 * (1 + 0.1 * n) + 180 * net, health: healthOf(net, 0.5, 1.5) },
+    { name: "VDGS docking guidance", role: "Stand entry guidance (OT, 46 stands)", rtMs: 90 + 400 * net, health: healthOf(vdgsOnline, 97, 92, false) },
+    { name: "GIDS / FIDS gate publish", role: "Gate info to passengers and staff", rtMs: gidsSyncS * 1000, health: healthOf(gidsSyncS, 30, 90) },
+    { name: "PBB & 400 Hz PLCs", role: "Boarding bridges, ground power (OT)", rtMs: 40 + 3 * Math.abs(n), health: "ok" as Health },
+  ];
+  return { feedLagS, engineMs, conflicts, reallocs, occupancy, holding, vdgsOnline, gidsSyncS, stability, blocks, phases, services };
 };

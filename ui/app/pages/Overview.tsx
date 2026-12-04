@@ -1,7 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../state";
-import { bhs, breachText, flights, forecasts, headline, journey, network, sample, systems, traffic, worst, type Health } from "../sim";
+import { bhs, breachText, flights, gates, forecasts, headline, journey, network, sample, systems, traffic, worst, type Health } from "../sim";
 import { useTenantProblems } from "../data";
 import { C, HEALTH, HEALTH_LABEL, Badge, Dot, Grid, Kpi, Page, Panel, SimTag, Spark, fmt, myt } from "../components/ui";
 import { AskAi, ProblemsHeader, ScenarioPanel, TenantProblems } from "../components/widgets";
@@ -88,6 +88,7 @@ export const Overview = () => {
   const sys = systems(now, scenarios);
   const nw = network(now, scenarios);
   const fc = forecasts(now, scenarios);
+  const gt = gates(now, scenarios);
   const breaches = fc.filter((f) => f.breachAtMin !== null);
   const secHealth: Health = scenarios["cyber-attack"] !== undefined ? "crit" : "warn";
 
@@ -97,9 +98,10 @@ export const Overview = () => {
     systems: worst(...sys.filter((s) => s.tier === 1).map((s) => s.health), active.length > 3 ? "warn" : "ok"),
     network: worst(...nw.links.map((l) => l.health), ...nw.wifi.map((w) => w.health)),
     security: secHealth,
+    gates: worst(...gt.services.map((s) => s.health), gt.conflicts > 2 ? "crit" : gt.conflicts ? "warn" : "ok"),
     predictive: breaches.length > 1 ? "crit" : breaches.length ? "warn" : ("ok" as Health),
   };
-  const overall = worst(domains.passenger, domains.baggage, domains.systems, domains.network);
+  const overall = worst(domains.passenger, domains.baggage, domains.systems, domains.network, domains.gates);
   const statusText = { ok: "ALL SYSTEMS NOMINAL", warn: "DEGRADED OPERATIONS", crit: "OPERATIONAL INCIDENT" }[overall];
 
   const paxSpark = sample((t) => 3600 * traffic(t), now, 48, 15).map((p) => p.v);
@@ -179,9 +181,10 @@ export const Overview = () => {
       </div>
 
       {/* domain tiles */}
-      <Grid min={190} gap={14}>
+      <Grid min={175} gap={12}>
         <DomainTile title="Passenger journey" health={domains.passenger} color={C.cyan} to="/journey" metric={`${fmt(st[0].waitMin, 0)} / ${fmt(st[3].waitMin, 0)} min`} sub="check-in / immigration wait" />
         <DomainTile title="Baggage OT" health={domains.baggage} color={C.orange} to="/baggage" metric={`${b.resilience} / 100`} sub={`resilience · EBS ${fmt(b.ebsFill)} % full`} />
+        <DomainTile title="Gates & aircraft" health={domains.gates} color={C.blue} to="/gates" metric={`${gt.conflicts} conflicts`} sub={`GAS feed lag ${fmt(gt.feedLagS, 0)} s · ${gt.holding} holding`} />
         <DomainTile title="Systems & AIOps" health={domains.systems} color={C.green} to="/aiops" metric={`${sys.filter((s) => s.health === "ok").length}/${sys.length} healthy`} sub={`${active.length} open problems in tenant`} />
         <DomainTile title="Network" health={domains.network} color={C.blue} to="/network" metric={`${fmt(Math.max(...nw.links.map((l) => l.lossPct)), 2)} % loss`} sub="worst link · core / Wi-Fi / OT" />
         <DomainTile title="Security · NCII" health={domains.security} color={C.magenta} to="/security" metric={scenarios["cyber-attack"] !== undefined ? "Under attack" : "Exposure watch"} sub="AppSec vulnerabilities & attacks" />

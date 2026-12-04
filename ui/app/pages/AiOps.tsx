@@ -46,6 +46,8 @@ const Hex = ({ s }: { s: AirportSystem }) => {
 const CHAINS: Record<ScenarioId, { root: string; chain: string[]; events: number }> = {
   "bhs-sorter-jam": { root: "Motor M14 bearing wear (PLC-SRT-02)", chain: ["VFD-14 thermal trip", "Sorter S2 loop stop", "SBD induction blocked", "BRS late-bag messages", "EK/QR transfer bags at risk"], events: 214 },
   "dcs-latency": { root: "cupps-gateway connection pool exhaustion", chain: ["DCS PNR lookup slow", "Kiosk check-in timeouts", "Counter queues rows C–H", "Bag drop arrivals bunch", "Flights close late"], events: 386 },
+  "sita-bagdrop": { root: "TLS session resets on SITA BSM gateway sita-bsm-gw-2", chain: ["SITA Bag Drop /bagtag 503s", "Bags rejected at drop", "Counter queues grow", "Late BSMs to SITA BagManager", "Bags miss loading list"], events: 268 },
+  "gas-feed": { root: "AODB → GAS consumer lag (gas-ingest-3 rebalance loop)", chain: ["Stale stand plan", "Stand conflicts", "Aircraft hold on taxiway", "Gate changes on GIDS", "Late boarding at C/H gates"], events: 233 },
   "autogate-outage": { root: "TLS certificate chain error on verify-api-2", chain: ["Biometric verify 503s", "Autogates fall back to manual", "Immigration queue > SLA", "Boarding at C-gates delayed"], events: 157 },
   "network-core": { root: "Degrading SFP on core-sw-02 Te1/0/49", chain: ["CRC errors, 6 % packet loss", "FIDS / GIDS refresh lag", "Gate readers time out", "Wi-Fi at C-gates degraded", "Aerotrain SCADA polling delays"], events: 402 },
   "cyber-attack": { root: "JNDI injection against log4j-core 2.14.1", chain: ["egate-registration under attack", "RAP blocks payloads", "WAF + NGFW load up", "SOC incident: NCII reportable"], events: 1930 },
