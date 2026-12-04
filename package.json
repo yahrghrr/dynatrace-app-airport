@@ -1,6 +1,6 @@
 {
   "name": "klia-control-tower",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "KLIA Airport Digital Control Tower – Dynatrace AppEngine app",
   "scripts": {
     "build": "dt-app build --optimize --enable-code-splitting",

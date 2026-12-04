@@ -217,36 +217,36 @@ export const Overview = () => {
         <Panel title="Davis problems · this tenant" right={<ProblemsHeader />}>
           <TenantProblems limit={7} />
         </Panel>
-        <Panel title="Incident scenarios" subtitle="Inject an incident: it ripples through journey, BHS, network, forecasts, 3D map and flights" glow>
-          <ScenarioPanel compact />
+        <Panel title="Predicted to breach in the next 2 hours" subtitle="Davis forecast · prescriptive actions ready as Dynatrace Workflows" right={<Badge color={C.violet}>AI forecast</Badge>}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {fc
+              .slice()
+              .sort((a, b2) => b2.probability - a.probability)
+              .slice(0, 6)
+              .map((f) => {
+                const hh: Health = f.breachAtMin !== null ? (f.breachAtMin < 45 ? "crit" : "warn") : "ok";
+                return (
+                  <div key={f.id} className="klia-row klia-click" onClick={() => nav("/predict")} style={{ alignItems: "flex-start", border: `1px solid ${HEALTH[hh]}44` }}>
+                    <Dot health={hh} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700 }}>{f.name}</div>
+                      <div style={{ fontSize: 11, color: C.sub }}>
+                        {f.metric} → {f.threshold}
+                        {f.unit}
+                      </div>
+                      <div style={{ fontSize: 12, marginTop: 4, color: HEALTH[hh], fontWeight: 700 }}>
+                        {breachText(f.breachAtMin)} · p={fmt(f.probability * 100)}%
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
         </Panel>
       </Grid>
 
-      <Panel title="Predicted to breach in the next 2 hours" subtitle="Davis forecast · prescriptive actions ready as Dynatrace Workflows" right={<Badge color={C.violet}>AI forecast</Badge>}>
-        <Grid min={260} gap={12}>
-          {fc
-            .slice()
-            .sort((a, b2) => b2.probability - a.probability)
-            .slice(0, 4)
-            .map((f) => {
-              const hh: Health = f.breachAtMin !== null ? (f.breachAtMin < 45 ? "crit" : "warn") : "ok";
-              return (
-                <div key={f.id} className="klia-row klia-click" onClick={() => nav("/predict")} style={{ alignItems: "flex-start", border: `1px solid ${HEALTH[hh]}44` }}>
-                  <Dot health={hh} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>{f.name}</div>
-                    <div style={{ fontSize: 11, color: C.sub }}>
-                      {f.metric} → {f.threshold}
-                      {f.unit}
-                    </div>
-                    <div style={{ fontSize: 12, marginTop: 4, color: HEALTH[hh], fontWeight: 700 }}>
-                      {breachText(f.breachAtMin)} · p={fmt(f.probability * 100)}%
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-        </Grid>
+      <Panel title="Incident scenarios" subtitle="Inject an incident: it ripples through journey, BHS, network, forecasts, 3D map and flights" glow>
+        <ScenarioPanel compact wide />
       </Panel>
     </Page>
   );

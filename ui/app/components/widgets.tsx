@@ -13,10 +13,10 @@ import { C, Badge, Dot, Empty, LiveTag, ago, dur, fmt } from "./ui";
 const DOMAIN_COLOR: Record<string, string> = { OT: C.orange, IT: C.cyan, Network: C.blue, Security: C.magenta };
 
 /** Toggle incident scenarios that ripple through every view */
-export const ScenarioPanel = ({ compact }: { compact?: boolean }) => {
+export const ScenarioPanel = ({ compact, wide }: { compact?: boolean; wide?: boolean }) => {
   const { scenarios, toggle, clear } = useApp();
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div style={wide ? { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 8 } : { display: "flex", flexDirection: "column", gap: 8 }}>
       {SCENARIOS.map((s) => {
         const on = scenarios[s.id] !== undefined;
         const col = DOMAIN_COLOR[s.domain] ?? C.cyan;
@@ -59,7 +59,7 @@ export const ScenarioPanel = ({ compact }: { compact?: boolean }) => {
         );
       })}
       {Object.keys(scenarios).length > 0 && (
-        <button type="button" className="klia-btn" onClick={clear}>
+        <button type="button" className="klia-btn" onClick={clear} style={wide ? { justifySelf: "start", alignSelf: "center" } : undefined}>
           Resolve all incidents
         </button>
       )}
