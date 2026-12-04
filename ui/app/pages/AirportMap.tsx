@@ -378,7 +378,9 @@ export const AirportMap = () => {
       (moving.beacon.material).color.setHex(Math.sin(t * 4) > 0 ? 0xff3355 : 0x330a10);
       const dep = (t * 0.06) % 1;
       moving.departing.position.set(-165, 1.6 + Math.max(0, dep - 0.45) * 160, 190 - dep * 420);
-      moving.departing.rotation.set(-Math.max(0, Math.min(0.25, (dep - 0.45) * 2)), 0, 0);
+      // nose faces -z: a positive X rotation pitches it up. Rotate just before lift-off, then hold the climb angle.
+      const climb = Math.atan2(160, 420);
+      moving.departing.rotation.set(climb * Math.max(0, Math.min(1, (dep - 0.42) / 0.06)), 0, 0);
       const arr = ((t * 0.05) + 0.5) % 1;
       moving.arriving.position.set(165, 1.6 + Math.max(0, 0.55 - arr) * 140, -210 + arr * 420);
       moving.arriving.rotation.set(0.12 * Math.max(0, Math.min(1, (0.55 - arr) * 3)), Math.PI, 0);

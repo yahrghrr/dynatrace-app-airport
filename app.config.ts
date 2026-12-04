@@ -9,7 +9,7 @@ const config: CliOptions = {
   environmentUrl: process.env.DT_APP_ENVIRONMENT_URL ?? "",
   app: {
     name: "KLIA Control Tower",
-    version: "1.1.1",
+    version: "1.1.2",
     description: "KLIA Airport Digital Control Tower: passenger, baggage OT, AIOps, NCII, 3D map",
     id: "my.klia.control.tower",
     icon: "./ui/assets/klia-logo.svg",
